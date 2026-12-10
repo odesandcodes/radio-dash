@@ -9,7 +9,11 @@ export const prerender = true;
     <link rel="manifest" href="/manifest.webmanifest">
     <meta name="theme-color" content="#2563eb">
     <link rel="apple-touch-icon" href="/icon-192.png">
-    <style>
+    <!-- is:global: the SDR preset tiles and the band tuners are rendered
+         by client-side JS (innerHTML), so Astro's scoped styles — which
+         only match elements present at build time — never reach them and
+         they render unstyled. Global styles match the JS-rendered DOM. -->
+    <style is:global>
         :root {
             --bg: #f8fafc;
             --card: #ffffff;
@@ -75,15 +79,31 @@ export const prerender = true;
         
         .container { width: 100%; max-width: 720px; }
 
-        #stations {
+        #stations, #sdr-stations {
             display: grid;
             grid-template-columns: repeat(3, 1fr);
             gap: 6px;
         }
 
-        /* Landscape phone / wider screen: 5 across, so all 10 stations fit in 2 rows */
+        /* Landscape phone / wider screen: 5 across */
         @media (min-width: 640px) {
-            #stations { grid-template-columns: repeat(5, 1fr); }
+            #stations, #sdr-stations { grid-template-columns: repeat(5, 1fr); }
+        }
+
+        .section-label {
+            font-size: 0.7rem;
+            font-weight: 900;
+            color: var(--text-muted);
+            letter-spacing: 0.4em;
+            margin: 14px 0 6px;
+            text-align: center;
+        }
+
+        .sdr-note {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            text-align: center;
+            margin: 0 0 8px;
         }
 
         .status {
@@ -127,6 +147,7 @@ export const prerender = true;
             box-shadow: 0 2px 4px rgba(0,0,0,0.02);
             min-height: 100px;
             justify-content: center;
+            position: relative;
         }
         
         .card:hover { transform: translateY(-2px); box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
@@ -137,6 +158,58 @@ export const prerender = true;
             background: color-mix(in srgb, var(--accent) 9%, var(--card));
         }
         .card.loading { border-color: var(--accent); border-style: dashed; }
+
+        /* Phone Line In tile: a thin accent strip across the top so
+           the local source reads as distinct from the internet tiles. */
+        .card.phone-linein::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            border-radius: 20px 20px 0 0;
+            background: var(--accent);
+        }
+
+        /* Line-in radio: a full-width source bar, not a preset tile.
+           Same card styling, laid out as one horizontal row: play
+           button left, label/title/desc in the middle, the viz bars
+           at the right end. No scale on playing — a full-width row
+           shouldn't grow. */
+        .linein-bar {
+            flex-direction: row;
+            align-items: center;
+            gap: 10px;
+            width: 100%;
+            min-height: 0;
+            padding: 8px 12px;
+            text-align: left;
+            margin-top: 8px;
+        }
+        .linein-bar:hover { transform: none; }
+        .linein-bar.playing { transform: none; }
+        .linein-bar .info { width: auto; text-align: left; }
+        .linein-bar .viz { justify-content: flex-end; flex-shrink: 0; }
+
+        /* Small remove button on SDR preset tiles */
+        .card .remove {
+            position: absolute;
+            top: 4px;
+            right: 6px;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            border: none;
+            background: transparent;
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            line-height: 1;
+            cursor: pointer;
+            padding: 0;
+            opacity: 0.55;
+        }
+        .card .remove:hover { opacity: 1; color: #ef4444; }
         
         .btn-ui { 
             width: 32px; 
@@ -198,6 +271,209 @@ export const prerender = true;
         @keyframes bounce { 
             0%, 100% { height: 5px; } 
             50% { height: 10px; } 
+        }
+
+        /* ---- SDR band tuners (beta 2) ---- */
+        .tuner {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            padding: 10px 12px;
+            margin-bottom: 8px;
+        }
+        .tuner-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            margin-bottom: 4px;
+        }
+        .tuner-label { font-size: 0.95rem; font-weight: 800; }
+        .tuner-range { font-size: 0.75rem; color: var(--text-muted); }
+        .tuner-freq {
+            font-size: 1.5rem;
+            font-weight: 800;
+            text-align: center;
+            margin: 2px 0 8px;
+            font-variant-numeric: tabular-nums;
+        }
+        .tuner-row {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+        }
+        .tuner-btn, .tuner-go, .tuner-save {
+            border: 1px solid var(--border);
+            background: var(--bg);
+            color: var(--text-main);
+            border-radius: 12px;
+            cursor: pointer;
+            font-weight: 700;
+        }
+        .tuner-btn {
+            width: 44px;
+            height: 40px;
+            font-size: 1.25rem;
+            flex-shrink: 0;
+        }
+        .tuner-input {
+            flex: 1;
+            min-width: 0;
+            height: 40px;
+            text-align: center;
+            font-size: 1.1rem;
+            font-weight: 700;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            background: var(--card);
+            color: var(--text-main);
+            font-variant-numeric: tabular-nums;
+        }
+        .tuner-go {
+            height: 40px;
+            padding: 0 16px;
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #fff;
+            flex-shrink: 0;
+        }
+        .tuner-save {
+            margin-top: 8px;
+            width: 100%;
+            height: 36px;
+            font-size: 0.85rem;
+        }
+        .tuner-mode {
+            height: 40px;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            background: var(--card);
+            color: var(--text-main);
+            font-weight: 700;
+            padding: 0 6px;
+            flex-shrink: 0;
+        }
+
+        /* ---- Now-playing bar + volume (SDR) ---- */
+        .now-playing {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            padding: 10px 12px;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .np-text { flex: 1; min-width: 0; }
+        .np-freq { font-size: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+        .np-mode { font-size: 0.8rem; font-weight: 700; color: var(--accent); text-transform: uppercase; margin-left: 6px; }
+        .np-name { font-size: 0.85rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .np-stop {
+            flex-shrink: 0;
+            height: 40px;
+            padding: 0 16px;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            background: var(--bg);
+            color: var(--text-main);
+            font-weight: 800;
+            cursor: pointer;
+        }
+        .vol-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+            padding: 0 4px;
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: var(--text-muted);
+        }
+        .vol-row input[type="range"] { flex: 1; accent-color: var(--accent); }
+        .vol-val { min-width: 38px; text-align: right; font-variant-numeric: tabular-nums; }
+
+        /* ---- Unified band tuner ---- */
+        .tuner-bands {
+            display: flex;
+            gap: 6px;
+            margin-bottom: 8px;
+        }
+        .tuner-band {
+            flex: 1;
+            height: 40px;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            background: var(--bg);
+            color: var(--text-main);
+            font-weight: 800;
+            font-size: 1rem;
+            cursor: pointer;
+        }
+        .tuner-band.active {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #fff;
+        }
+        .tuner-slider {
+            width: 100%;
+            margin: 4px 0 10px;
+            accent-color: var(--accent);
+            height: 28px;
+        }
+        .tuner-sliders {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            margin-top: 10px;
+        }
+        .tuner-slider-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: var(--text-muted);
+        }
+        .tuner-slider-row input[type="range"] { flex: 1; accent-color: var(--accent); }
+        .tuner-slider-val { min-width: 28px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-main); }
+        .tuner-slider-hint { font-size: 0.75rem; font-weight: 400; }
+
+        /* ---- Add-a-station form (beta 2) ---- */
+        .add-form {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            padding: 10px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .add-form input, .add-form select {
+            height: 40px;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            background: var(--bg);
+            color: var(--text-main);
+            padding: 0 10px;
+            font-size: 1rem;
+            width: 100%;
+        }
+        .add-form button {
+            height: 40px;
+            border-radius: 12px;
+            border: none;
+            background: var(--accent);
+            color: #fff;
+            font-weight: 800;
+            font-size: 1rem;
+            cursor: pointer;
+        }
+        .add-msg {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            text-align: center;
+            min-height: 1.2em;
+            margin-top: 4px;
         }
         
         footer { 
@@ -322,9 +598,16 @@ export const prerender = true;
                     desc: 'Clay & Buck, Hannity',
                     url: 'https://stream.revma.ihrhls.com/zc5874/hls.m3u8',
                     hls: true
+                },
+                {
+                    id: 'phone-linein',
+                    name: 'PHONE',
+                    title: 'Line In',
+                    desc: 'A radio plugged into this device',
+                    phoneLinein: true
                 }
             ].map((st) => (
-                <div class="card" id={`card-${st.id}`} data-url={st.url} data-hls={st.hls ? '1' : ''}>
+                <div class={st.phoneLinein ? 'card phone-linein' : 'card'} id={`card-${st.id}`} data-url={st.url} data-hls={st.hls ? '1' : ''}>
                     <div class="btn-ui">
                         <svg class="icon-play" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
                             <path d="M8 5v14l11-7z"/>
@@ -336,7 +619,7 @@ export const prerender = true;
                     <div class="info">
                         <div class="label">{st.name}</div>
                         <div class="title">{st.title}</div>
-                        <div class="desc">{st.desc}</div>
+                        <div class="desc" id={st.phoneLinein ? 'phone-linein-desc' : undefined}>{st.desc}</div>
                         <div class="viz">
                             <div class="bar"></div>
                             <div class="bar"></div>
@@ -347,6 +630,56 @@ export const prerender = true;
             ))}
         </div>
         <div id="status" class="status" aria-live="polite"></div>
+
+        <div id="sdr-section">
+            <div class="section-label">SDR · MACBOOK AIR</div>
+            <div class="sdr-note">SDR on the Air — one station at a time. AM and shortwave use direct sampling and need a decent antenna (a long wire helps a lot). WOR 710 is also on the internet tile above.</div>
+            <div class="now-playing" id="now-playing">
+                <div class="np-text">
+                    <div><span class="np-freq" id="np-freq">—</span><span class="np-mode" id="np-mode"></span></div>
+                    <div class="np-name" id="np-name">SDR stopped</div>
+                </div>
+                <button class="np-stop" id="np-stop">Stop</button>
+            </div>
+            <div class="card linein-bar" id="card-linein-radio">
+                <div class="btn-ui">
+                    <svg class="icon-play" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                    <svg class="icon-pause" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>
+                </div>
+                <div class="info">
+                    <div class="label">RADIO · LINE IN</div>
+                    <div class="title">Radio — Line In</div>
+                    <div class="desc" id="linein-desc">Tuned by hand on the radio</div>
+                </div>
+                <div class="viz"><div class="bar"></div><div class="bar"></div><div class="bar"></div></div>
+            </div>
+            <div class="sdr-note">A radio or scanner plugged into the Air's audio input — start with the radio's volume low.</div>
+            <div class="vol-row">
+                <span>Volume</span>
+                <input type="range" id="vol-slider" min="0" max="100" value="100" aria-label="Volume">
+                <span class="vol-val" id="vol-val">100%</span>
+            </div>
+            <div id="sdr-stations"></div>
+
+            <div class="section-label">BAND TUNER</div>
+            <div id="tuners"></div>
+
+            <div class="section-label">ADD A STATION</div>
+            <form class="add-form" id="add-form">
+                <input id="add-name" placeholder="Name — e.g. WNYC 93.9" autocomplete="off" required>
+                <input id="add-freq" placeholder="Frequency — e.g. 93.9M, 119.1M" autocomplete="off" required>
+                <select id="add-mode" aria-label="Mode">
+                    <option value="am">AM (airband / MW / SW)</option>
+                    <option value="fm">FM (narrow)</option>
+                    <option value="wbfm" selected>WBFM (FM radio)</option>
+                    <option value="usb">USB</option>
+                    <option value="lsb">LSB</option>
+                </select>
+                <input id="add-sql" placeholder="Squelch — 0 for most, 20 for quiet channels" autocomplete="off" inputmode="numeric" value="0">
+                <button type="submit">Add station</button>
+            </form>
+            <div class="add-msg" id="add-msg"></div>
+        </div>
     </div>
 
     <footer>
@@ -375,6 +708,7 @@ export const prerender = true;
         const player = document.getElementById('player');
         const statusEl = document.getElementById('status');
         let currentId = null;
+        let currentLabel = null;
         let lastId = null;
         // Remember the last station across app launches, so a single
         // earbud tap on a cold open can resume it (see the Media Session
@@ -383,6 +717,14 @@ export const prerender = true;
         try { lastId = localStorage.getItem('radidash-last'); } catch (e) {}
         let playSeq = 0;
         let switching = false;
+
+        // SDR section only exists on the local HTTP copy served from the
+        // Air (the public HTTPS site can't reach the Air's HTTP endpoints
+        // — Chrome blocks the tune fetch and auto-upgrades the audio to
+        // HTTPS). Drop the whole section there so it can't be tapped
+        // into a dead end, and so next/previous never lands on it.
+        const sdrSection = document.getElementById('sdr-section');
+        if (sdrSection && location.protocol !== 'http:') sdrSection.remove();
 
         // WOR 710 and BBC World Service are HLS (.m3u8) streams, not
         // plain MP3 — Chrome on Android will not play HLS in a bare
@@ -458,9 +800,12 @@ export const prerender = true;
         }
         function cardFor(id) { return document.getElementById('card-' + id); }
         function titleFor(id) {
+            // Tuners have no tile card — their label lives in currentLabel.
+            if (id && id.startsWith('tuner-') && currentLabel) return currentLabel;
             const card = cardFor(id);
             return card ? (card.querySelector('.title') || {}).textContent || id : id;
         }
+        function allCards() { return Array.from(document.querySelectorAll('.card')); }
 
         // Theme toggle
         function toggleTheme() {
@@ -481,18 +826,24 @@ export const prerender = true;
         // actually started, and never removed it if play() failed or the
         // stream errored / was paused from the earbuds / OS.
         player.addEventListener('playing', () => {
-            if (!currentId) return;            clearCardState();
+            if (!currentId) return;
+            clearCardState();
             const card = cardFor(currentId);
             if (card) card.classList.add('playing');
             setStatus('Playing: ' + titleFor(currentId), 'playing');
             lastId = currentId;
             try { localStorage.setItem('radidash-last', currentId); } catch (e) {}
             updateMediaMetadata();
+            if (sdr) refreshNowPlaying();
         });
         player.addEventListener('pause', () => {
             // 'pause' also fires when we deliberately stop the old stream
             // to switch stations — ignore it during a switch.
             if (switching) return;
+            // Buds tap / OS pause while the phone line-in is live:
+            // release the mic, so it doesn't sit open (and showing in
+            // the status bar) while nothing is playing.
+            if (currentId === 'phone-linein') phoneLineinStopMic();
             clearCardState();
             if (currentId) setStatus('Paused', 'paused');
         });
@@ -500,6 +851,7 @@ export const prerender = true;
             // Ignore errors raised while a switch is in flight — the old
             // stream tearing down must not clobber the new one.
             if (switching) return;
+            if (currentId === 'phone-linein') phoneLineinStopMic();
             destroyHls();
             clearCardState();
             currentId = null;
@@ -509,42 +861,94 @@ export const prerender = true;
             if (currentId) setStatus('Buffering: ' + titleFor(currentId) + '…', 'buffering');
         });
 
-        // Station playback
-        document.querySelectorAll('.card').forEach(card => {
-            card.addEventListener('click', async () => {
-                const id = card.id.replace('card-', '');
-                const url = card.dataset.url;
-                const isHls = !!card.dataset.hls;
+        // One shared play path for every card (internet tiles and SDR
+        // preset tiles). Tuners call playSdr() directly, below.
+        async function playCard(card) {
+            const id = card.id.replace('card-', '');
+            const url = card.dataset.url;
+            const isHls = !!card.dataset.hls;
+            currentLabel = null;
 
-                // Tap the station that's actually playing: pause it.
-                if (currentId === id && !player.paused) {
-                    player.pause();
-                    destroyHls();
-                    currentId = null;
+            // Tap the station that's actually playing: pause it.
+            if (currentId === id && !player.paused) {
+                player.pause();
+                destroyHls();
+                currentId = null;
+                clearCardState();
+                setStatus('Paused', 'paused');
+                return;
+            }
+
+            // Switching away from the phone line-in: release the mic
+            // so it doesn't sit open while another station plays.
+            phoneLineinStopMic();
+
+            // Switch: stop the old stream cleanly first, and give this
+            // tap a sequence number so a slow earlier tap can't
+            // overwrite a newer one when the user taps fast.
+            const mySeq = ++playSeq;
+            switching = true;
+            clearCardState();
+            card.classList.add('loading');
+            setStatus('Loading: ' + titleFor(id) + '…', 'loading');
+            currentId = id;
+            destroyHls();
+            try { player.pause(); } catch (e) {}
+
+            // SDR tile: retune the Air first, then play the Icecast
+            // stream. The server only answers the tune once the new
+            // pipeline is actually feeding Icecast, so when this fetch
+            // resolves the mount is live — just a short beat before
+            // we connect.
+            const tuneUrl = card.dataset.tune;
+            if (tuneUrl) {
+                try { await fetch(tuneUrl); } catch (e) {}
+                if (mySeq !== playSeq) return;
+                await new Promise(r => setTimeout(r, 1000));
+                if (mySeq !== playSeq) return;
+            }
+
+            if (isHls) {
+                // HLS (WOR 710, BBC World Service): Chrome on Android
+                // will not play an .m3u8 in a bare <audio> element,
+                // so hls.js drives the audio element through MSE.
+                // Load it on demand — the other seven stations never
+                // pay for it.
+                try { await loadHls(); } catch (e) {
+                    if (mySeq !== playSeq) return;
+                    switching = false;
                     clearCardState();
-                    setStatus('Paused', 'paused');
+                    currentId = null;
+                    setStatus("Couldn't play that station — tap it again to retry", 'error');
                     return;
                 }
-
-                // Switch: stop the old stream cleanly first, and give this
-                // tap a sequence number so a slow earlier tap can't
-                // overwrite a newer one when the user taps fast.
-                const mySeq = ++playSeq;
-                switching = true;
-                clearCardState();
-                card.classList.add('loading');
-                setStatus('Loading: ' + titleFor(id) + '…', 'loading');
-                currentId = id;
-                destroyHls();
-                try { player.pause(); } catch (e) {}
-
-                if (isHls) {
-                    // HLS (WOR 710, BBC World Service): Chrome on Android
-                    // will not play an .m3u8 in a bare <audio> element,
-                    // so hls.js drives the audio element through MSE.
-                    // Load it on demand — the other seven stations never
-                    // pay for it.
-                    try { await loadHls(); } catch (e) {
+                if (mySeq !== playSeq) return;
+                if (window.Hls && Hls.isSupported()) {
+                    hlsRetries = 0;
+                    hls = new Hls({ debug: false });
+                    hls.on(Hls.Events.MANIFEST_PARSED, () => {
+                        if (mySeq !== playSeq) return;
+                        hlsRetries = 0;
+                        player.play().catch(() => {});
+                    });
+                    hls.on(Hls.Events.ERROR, (ev, data) => onHlsError(ev, data, mySeq, id, url));
+                    player.removeAttribute('src');
+                    hls.loadSource(url);
+                    hls.attachMedia(player);
+                    switching = false;
+                    // 'playing' event above adds the highlight once audio
+                    // is really flowing; the HLS error handler covers the
+                    // token dying mid-listen by reloading the source.
+                    return;
+                }
+                if (player.canPlayType('application/vnd.apple.mpegurl')) {
+                    // Native HLS (Safari and friends): the plain audio
+                    // element can play it, no library needed.
+                    player.src = url;
+                    try { player.load(); } catch (e) {}
+                    try {
+                        await player.play();
+                    } catch (e) {
                         if (mySeq !== playSeq) return;
                         switching = false;
                         clearCardState();
@@ -552,70 +956,626 @@ export const prerender = true;
                         setStatus("Couldn't play that station — tap it again to retry", 'error');
                         return;
                     }
-                    if (mySeq !== playSeq) return;
-                    if (window.Hls && Hls.isSupported()) {
-                        hlsRetries = 0;
-                        hls = new Hls({ debug: false });
-                        hls.on(Hls.Events.MANIFEST_PARSED, () => {
-                            if (mySeq !== playSeq) return;
-                            hlsRetries = 0;
-                            player.play().catch(() => {});
-                        });
-                        hls.on(Hls.Events.ERROR, (ev, data) => onHlsError(ev, data, mySeq, id, url));
-                        player.removeAttribute('src');
-                        hls.loadSource(url);
-                        hls.attachMedia(player);
-                        switching = false;
-                        // 'playing' event above adds the highlight once audio
-                        // is really flowing; the HLS error handler covers the
-                        // token dying mid-listen by reloading the source.
-                        return;
-                    }
-                    if (player.canPlayType('application/vnd.apple.mpegurl')) {
-                        // Native HLS (Safari and friends): the plain audio
-                        // element can play it, no library needed.
-                        player.src = url;
-                        try { player.load(); } catch (e) {}
-                        try {
-                            await player.play();
-                        } catch (e) {
-                            if (mySeq !== playSeq) return;
-                            switching = false;
-                            clearCardState();
-                            currentId = null;
-                            setStatus("Couldn't play that station — tap it again to retry", 'error');
-                            return;
-                        }
-                        switching = false;
-                        return;
-                    }
-                    // This browser can play neither MSE HLS nor native HLS.
                     switching = false;
-                    clearCardState();
-                    currentId = null;
-                    setStatus("Couldn't play that station — tap it again to retry", 'error');
                     return;
                 }
-
-                player.src = url;
-                try { player.load(); } catch (e) {}
-                try {
-                    await player.play();
-                } catch (e) {
-                    // Stale tap, or the browser / stream refused to play.
-                    if (mySeq !== playSeq) return;
-                    switching = false;
-                    clearCardState();
-                    currentId = null;
-                    setStatus("Couldn't play that station — tap it again to retry", 'error');
-                    return;
-                }
+                // This browser can play neither MSE HLS nor native HLS.
                 switching = false;
-                // 'playing' event above adds the highlight once audio
-                // is really flowing. If it already fired, the card is
-                // already marked; don't mark it here on a bare promise.
+                clearCardState();
+                currentId = null;
+                setStatus("Couldn't play that station — tap it again to retry", 'error');
+                return;
+            }
+
+            player.src = url;
+            try { player.load(); } catch (e) {}
+            try {
+                await player.play();
+            } catch (e) {
+                // Stale tap, or the browser / stream refused to play.
+                if (mySeq !== playSeq) return;
+                switching = false;
+                clearCardState();
+                currentId = null;
+                setStatus("Couldn't play that station — tap it again to retry", 'error');
+                return;
+            }
+            switching = false;
+            // 'playing' event above adds the highlight once audio
+            // is really flowing. If it already fired, the card is
+            // already marked; don't mark it here on a bare promise.
+        }
+
+        // ---- Phone line-in ----
+        // A physical radio plugged into THIS device's TRRS mic jack
+        // (Galaxy A14: radio aux out -> splitter mic jack -> phone
+        // jack), played back through the phone's own audio output —
+        // no server, no Air, no streaming. The tile captures the mic
+        // with getUserMedia and feeds it into the shared <audio>
+        // element via srcObject, so the Buds play/pause, the status
+        // line and next/previous stepping all work exactly like the
+        // internet tiles. Processing is disabled (echo cancellation /
+        // noise suppression / auto gain) so Android doesn't mangle the
+        // radio audio.
+        let phoneLineinStream = null;
+        const PHONE_LINEIN_DESC = 'A radio plugged into this device';
+
+        function phoneLineinStopMic() {
+            // Stop the mic tracks and detach from the player. Does not
+            // touch currentId or the card state — callers own that.
+            if (phoneLineinStream) {
+                try { phoneLineinStream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} }); } catch (e) {}
+                phoneLineinStream = null;
+            }
+            try { player.srcObject = null; } catch (e) {}
+        }
+
+        async function phoneLineinStart() {
+            const card = document.getElementById('card-phone-linein');
+            const desc = document.getElementById('phone-linein-desc');
+            if (!card || phoneLineinStream) return;
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                setStatus("This browser can't capture the mic — try Chrome on the phone", 'error');
+                if (desc) desc.textContent = 'Mic capture not available in this browser';
+                return;
+            }
+            const mySeq = ++playSeq;
+            switching = true;
+            clearCardState();
+            card.classList.add('loading');
+            setStatus('Starting line-in…', 'loading');
+            let stream;
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({
+                    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+                });
+            } catch (e) {
+                if (mySeq !== playSeq) return; // another tap won while the prompt was up
+                switching = false;
+                clearCardState();
+                currentId = null;
+                const denied = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+                setStatus(denied
+                    ? 'Mic blocked — allow mic access and tap the tile again'
+                    : "Couldn't open the mic — tap the tile again to retry", 'error');
+                if (desc) desc.textContent = denied
+                    ? 'Mic blocked — allow mic access and tap again'
+                    : "Couldn't open the mic — tap again to retry";
+                return;
+            }
+            if (mySeq !== playSeq) {
+                // Something else started while the prompt was up —
+                // release the mic and let that station play.
+                try { stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+                return;
+            }
+            phoneLineinStream = stream;
+            currentId = 'phone-linein';
+            currentLabel = null;
+            destroyHls();
+            try { player.pause(); } catch (e) {}
+            try { player.removeAttribute('src'); } catch (e) {}
+            try { player.srcObject = stream; } catch (e) {}
+            if (desc) desc.textContent = 'Live from this device';
+            // If the OS takes the mic back (a call comes in, another
+            // app grabs it), the track ends — stop cleanly instead of
+            // sitting on a dead stream.
+            stream.getAudioTracks().forEach(t => t.addEventListener('ended', () => {
+                if (phoneLineinStream !== stream) return;
+                phoneLineinStopMic();
+                try { player.pause(); } catch (e) {}
+                switching = false;
+                currentId = null;
+                clearCardState();
+                setStatus('Line-in stopped — tap it again to restart', 'error');
+            }));
+            try {
+                await player.play();
+            } catch (e) {
+                if (mySeq !== playSeq) return;
+                phoneLineinStopMic();
+                switching = false;
+                clearCardState();
+                currentId = null;
+                setStatus("Couldn't play the line-in — tap it again to retry", 'error');
+                return;
+            }
+            switching = false;
+            // The 'playing' handler adds the highlight and the status
+            // line once audio is really flowing.
+        }
+
+        function wirePhoneLinein() {
+            const card = document.getElementById('card-phone-linein');
+            if (!card) return;
+            // Mic capture needs a secure context (HTTPS, or localhost).
+            // On the Air's plain-HTTP page the browser won't offer it
+            // at all, so drop the tile there instead of showing a
+            // dead one.
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                card.remove();
+                return;
+            }
+            card.addEventListener('click', () => {
+                if (phoneLineinStream) {
+                    // Tap again: stop. Release the mic first, then
+                    // pause — currentId is cleared before the pause so
+                    // the pause handler doesn't re-announce it.
+                    phoneLineinStopMic();
+                    currentId = null;
+                    switching = false;
+                    try { player.pause(); } catch (e) {}
+                    clearCardState();
+                    const desc = document.getElementById('phone-linein-desc');
+                    if (desc) desc.textContent = PHONE_LINEIN_DESC;
+                    setStatus('Paused', 'paused');
+                    return;
+                }
+                phoneLineinStart();
             });
+        }
+
+        // Internet tiles are static markup — wire them at load.
+        document.querySelectorAll('#stations .card').forEach(card => {
+            // The phone line-in tile has no stream URL — it captures
+            // the mic instead, so it gets its own handler above.
+            if (card.id === 'card-phone-linein') return;
+            card.addEventListener('click', () => playCard(card));
         });
+        wirePhoneLinein();
+
+        // ---- SDR console (beta 2) ----
+        // The page is served from the Air itself, so the tune/stream API
+        // lives on the same host — use the page's own hostname, never a
+        // hardcoded IP, so a DHCP address change can't break the tiles.
+        const sdr = sdrSection ? {
+            base: 'http://' + location.hostname + ':8080',
+            stream: 'http://' + location.hostname + ':8000/sdr.mp3',
+            linein: 'http://' + location.hostname + ':8000/linein.mp3',
+        } : null;
+
+        // Fallback presets if the server can't be reached (old server, or
+        // the Air's tune service is down). The live list comes from
+        // /stations on the Air.
+        const FALLBACK_STATIONS = [
+            { name: 'WOR 710', freq: '710k', mode: 'am', sql: '0', group: 'AM' },
+            { name: 'WNYC 93.9', freq: '93.9M', mode: 'wbfm', sql: '0', group: 'FM' },
+            { name: 'NOAA NYC 162.55', freq: '162.55M', mode: 'fm', sql: '0', group: 'NOAA' },
+            { name: 'JFK Tower 119.1', freq: '119.1M', mode: 'am', sql: '0', group: 'AIR' },
+            { name: 'LGA Tower 118.7', freq: '118.7M', mode: 'am', sql: '0', group: 'AIR' },
+            { name: 'JFK ATIS 128.725', freq: '128.725M', mode: 'am', sql: '0', group: 'AIR' },
+            { name: 'Marine Ch 16', freq: '156.8M', mode: 'fm', sql: '20', group: 'MARINE' },
+            { name: '2m Calling 146.52', freq: '146.52M', mode: 'fm', sql: '20', group: '2M' },
+            { name: 'WWV 10 MHz', freq: '10M', mode: 'am', sql: '0', group: 'WWV' },
+            { name: 'CB Ch 19', freq: '27.185M', mode: 'am', sql: '0', group: 'CB' },
+        ];
+
+        function humanFreq(freq) {
+            const m = String(freq).trim().match(/^([\d.]+)\s*([kMG]?)$/i);
+            if (!m) return String(freq);
+            const unit = { k: ' kHz', M: ' MHz', G: ' GHz' }[m[2].toUpperCase()] || ' Hz';
+            return m[1] + unit;
+        }
+        function slug(name) {
+            return 'sdr-' + String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        }
+
+        function tuneUrlFor(st) {
+            const q = new URLSearchParams({ freq: st.freq, mode: st.mode, sql: st.sql || '0' });
+            return sdr.base + '/tune?' + q.toString();
+        }
+
+        // Preset list most recently rendered — the now-playing bar
+        // matches /status against this to show the station name.
+        let loadedStations = [];
+        function renderStations(stations) {
+            const grid = document.getElementById('sdr-stations');
+            if (!grid || !sdr) return;
+            loadedStations = stations;
+            grid.innerHTML = '';
+            stations.forEach(st => {
+                const id = slug(st.name);
+                const card = document.createElement('div');
+                card.className = 'card';
+                card.id = 'card-' + id;
+                card.dataset.url = sdr.stream;
+                card.dataset.tune = tuneUrlFor(st);
+                card.innerHTML =
+                    '<button class="remove" title="Remove this station" aria-label="Remove ' + st.name + '">\u00d7</button>' +
+                    '<div class="btn-ui">' +
+                        '<svg class="icon-play" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>' +
+                        '<svg class="icon-pause" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>' +
+                    '</div>' +
+                    '<div class="info">' +
+                        '<div class="label">' + (st.group || st.mode).toUpperCase() + '</div>' +
+                        '<div class="title">' + st.name + '</div>' +
+                        '<div class="desc">' + humanFreq(st.freq) + '</div>' +
+                        '<div class="viz"><div class="bar"></div><div class="bar"></div><div class="bar"></div></div>' +
+                    '</div>';
+                card.addEventListener('click', () => playCard(card));
+                card.querySelector('.remove').addEventListener('click', async (ev) => {
+                    ev.stopPropagation();
+                    if (!confirm('Remove ' + st.name + '?')) return;
+                    try {
+                        const res = await fetch(sdr.base + '/remove-station', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ name: st.name }),
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (data.ok && data.stations) renderStations(data.stations);
+                        else setStatus("Couldn't remove that station", 'error');
+                    } catch (e) {
+                        setStatus("Couldn't reach the Air — is the tune service running?", 'error');
+                    }
+                });
+                grid.appendChild(card);
+            });
+        }
+
+        async function loadStations() {
+            if (!sdr) return;
+            try {
+                const res = await fetch(sdr.base + '/stations');
+                const data = await res.json();
+                if (data.ok && Array.isArray(data.stations) && data.stations.length) {
+                    renderStations(data.stations);
+                    refreshNowPlaying();
+                    return;
+                }
+            } catch (e) {}
+            renderStations(FALLBACK_STATIONS);
+            refreshNowPlaying();
+        }
+
+        // Retune + play the Icecast stream for a tuner (no tile card).
+        // label is shown in the status line, e.g. "FM 93.9 MHz".
+        async function playSdr(freq, mode, sql, gain, label) {
+            const mySeq = ++playSeq;
+            switching = true;
+            clearCardState();
+            destroyHls();
+            try { player.pause(); } catch (e) {}
+            currentId = 'tuner-' + label.replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+            currentLabel = label;
+            setStatus('Loading: ' + label + '…', 'loading');
+            const q = new URLSearchParams({ freq, mode, sql: sql || '0' });
+            if (gain !== undefined && gain !== null && gain !== '') q.set('gain', gain);
+            try { await fetch(sdr.base + '/tune?' + q.toString()); } catch (e) {}
+            if (mySeq !== playSeq) return;
+            await new Promise(r => setTimeout(r, 1000));
+            if (mySeq !== playSeq) return;
+            player.src = sdr.stream;
+            try { player.load(); } catch (e) {}
+            try {
+                await player.play();
+            } catch (e) {
+                if (mySeq !== playSeq) return;
+                switching = false;
+                currentId = null;
+                setStatus("Couldn't play that station — tap it again to retry", 'error');
+                return;
+            }
+            switching = false;
+            // The 'playing' handler looks up a card by currentId and
+            // finds none for a tuner — so set the status here instead.
+            setStatus('Playing: ' + label, 'playing');
+            lastId = currentId;
+            try { localStorage.setItem('radidash-last', currentId); } catch (e) {}
+            refreshNowPlaying();
+        }
+
+        // Unified band tuner: one tuner with a band switch (FM / AM /
+        // SW). The AM and SW bands use direct sampling (<30 MHz) on the
+        // RTL-SDR Blog V3 — they work, but MW/SW need a real antenna
+        // (a long wire) to hear much. The slider is for coarse tuning
+        // and only retunes when you let go of it (the 'change' event),
+        // so dragging across the band doesn't fire dozens of retunes;
+        // the -/+ buttons step by one channel and tune at once.
+        const BANDS = {
+            fm: { label: 'FM', range: '88–108 MHz', min: 88, max: 108, step: 0.2, mode: 'wbfm', def: 93.9,
+                  fmt: v => (+v.toFixed(1)) + 'M', disp: v => (+v.toFixed(1)) + ' MHz', inputStep: '0.1' },
+            am: { label: 'AM', range: '530–1700 kHz', min: 530, max: 1700, step: 10, mode: 'am', def: 710,
+                  fmt: v => Math.round(v) + 'k', disp: v => Math.round(v) + ' kHz', inputStep: '10' },
+            sw: { label: 'SW', range: '3–30 MHz', min: 3, max: 30, step: 0.005, mode: 'am', modes: ['am', 'usb', 'lsb'], def: 10,
+                  fmt: v => (+v.toFixed(3)) + 'M', disp: v => (+v.toFixed(3)) + ' MHz', inputStep: '0.005' },
+        };
+        let currentBand = 'fm';
+        const bandValue = { fm: 93.9, am: 710, sw: 10 };
+
+        function buildTuner() {
+            const wrap = document.getElementById('tuners');
+            if (!wrap || !sdr) return;
+            const div = document.createElement('div');
+            div.className = 'tuner';
+            div.id = 'unified-tuner';
+            div.innerHTML =
+                '<div class="tuner-bands" id="tuner-bands">' +
+                    Object.keys(BANDS).map(b =>
+                        '<button class="tuner-band' + (b === currentBand ? ' active' : '') + '" data-band="' + b + '">' + BANDS[b].label + '</button>'
+                    ).join('') +
+                '</div>' +
+                '<div class="tuner-head"><span class="tuner-label" id="tuner-band-label">FM</span>' +
+                '<span class="tuner-range" id="tuner-band-range">88–108 MHz</span></div>' +
+                '<div class="tuner-freq" id="tuner-freq">93.9 MHz</div>' +
+                '<input type="range" class="tuner-slider" id="tuner-slider" min="88" max="108" step="0.2" value="93.9" aria-label="Tune">' +
+                '<div class="tuner-row">' +
+                    '<button class="tuner-btn" id="tuner-down" aria-label="Tune down">\u2212</button>' +
+                    '<input class="tuner-input" id="tuner-input" inputmode="decimal" step="0.1" value="93.9" aria-label="Frequency">' +
+                    '<select class="tuner-mode" id="tuner-mode" aria-label="SW mode" style="display:none">' +
+                        '<option value="am" selected>AM</option><option value="usb">USB</option><option value="lsb">LSB</option>' +
+                    '</select>' +
+                    '<button class="tuner-btn" id="tuner-up" aria-label="Tune up">+</button>' +
+                    '<button class="tuner-go" id="tuner-go">Tune</button>' +
+                '</div>' +
+                '<div class="tuner-sliders">' +
+                    '<div class="tuner-slider-row"><span>Gain</span>' +
+                        '<input type="range" id="gain-slider" min="0" max="50" value="40" aria-label="Gain">' +
+                        '<span class="tuner-slider-val" id="gain-val">40</span>' +
+                        '<span class="tuner-slider-hint">AM / SW</span></div>' +
+                    '<div class="tuner-slider-row"><span>Squelch</span>' +
+                        '<input type="range" id="sql-slider" min="0" max="50" value="0" aria-label="Squelch">' +
+                        '<span class="tuner-slider-val" id="sql-val">0</span>' +
+                        '<span class="tuner-slider-hint">narrow FM</span></div>' +
+                '</div>' +
+                '<button class="tuner-save" id="tuner-save">Save this as a tile</button>';
+            wrap.appendChild(div);
+
+            document.getElementById('tuner-bands').addEventListener('click', (ev) => {
+                const btn = ev.target.closest('button[data-band]');
+                if (!btn) return;
+                switchBand(btn.dataset.band);
+            });
+            const slider = document.getElementById('tuner-slider');
+            // Live: move the readout as you drag, no retune yet.
+            slider.addEventListener('input', () => setTunerValue(parseFloat(slider.value), false));
+            // Release: now retune once.
+            slider.addEventListener('change', () => tuneTuner());
+            document.getElementById('tuner-down').addEventListener('click', () => stepTuner(-1));
+            document.getElementById('tuner-up').addEventListener('click', () => stepTuner(1));
+            document.getElementById('tuner-go').addEventListener('click', () => tuneTuner());
+            document.getElementById('tuner-save').addEventListener('click', () => saveTunerAsTile());
+            const input = document.getElementById('tuner-input');
+            input.addEventListener('change', () => setTunerValue(readTunerInput(), false));
+            input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') tuneTuner(); });
+            document.getElementById('gain-slider').addEventListener('input', (ev) => {
+                document.getElementById('gain-val').textContent = ev.target.value;
+            });
+            document.getElementById('sql-slider').addEventListener('input', (ev) => {
+                document.getElementById('sql-val').textContent = ev.target.value;
+            });
+            setTunerValue(bandValue[currentBand], false);
+        }
+        function band() { return BANDS[currentBand]; }
+        function switchBand(b) {
+            if (!BANDS[b]) return;
+            currentBand = b;
+            document.querySelectorAll('#tuner-bands .tuner-band').forEach(el =>
+                el.classList.toggle('active', el.dataset.band === b));
+            const t = band();
+            document.getElementById('tuner-band-label').textContent = t.label;
+            document.getElementById('tuner-band-range').textContent = t.range;
+            const slider = document.getElementById('tuner-slider');
+            slider.min = t.min; slider.max = t.max; slider.step = t.step;
+            const input = document.getElementById('tuner-input');
+            input.step = t.inputStep;
+            document.getElementById('tuner-mode').style.display = t.modes ? '' : 'none';
+            setTunerValue(bandValue[b], false);
+        }
+        function readTunerInput() {
+            const t = band();
+            const input = document.getElementById('tuner-input');
+            let v = parseFloat(input ? input.value : t.def);
+            if (!isFinite(v)) v = t.def;
+            return Math.min(t.max, Math.max(t.min, v));
+        }
+        function setTunerValue(v, tune) {
+            const t = band();
+            v = Math.min(t.max, Math.max(t.min, v));
+            bandValue[currentBand] = v;
+            const freqEl = document.getElementById('tuner-freq');
+            if (freqEl) freqEl.textContent = t.disp(v);
+            const slider = document.getElementById('tuner-slider');
+            if (slider) slider.value = v;
+            const input = document.getElementById('tuner-input');
+            if (input) input.value = currentBand === 'am' ? Math.round(v) : (+v.toFixed(3));
+            if (tune) tuneTuner();
+        }
+        function tunerMode() {
+            const t = band();
+            if (!t.modes) return t.mode;
+            const sel = document.getElementById('tuner-mode');
+            return sel ? sel.value : t.mode;
+        }
+        function tunerGain() {
+            const el = document.getElementById('gain-slider');
+            return el ? el.value : '40';
+        }
+        function tunerSql() {
+            const el = document.getElementById('sql-slider');
+            return el ? el.value : '0';
+        }
+        function stepTuner(dir) {
+            const t = band();
+            setTunerValue(bandValue[currentBand] + dir * t.step, true);
+        }
+        function tuneTuner() {
+            const t = band();
+            const v = bandValue[currentBand];
+            setTunerValue(v, false);
+            playSdr(t.fmt(v), tunerMode(), tunerSql(), tunerGain(), t.label + ' ' + t.disp(v));
+        }
+        async function saveTunerAsTile() {
+            const t = band();
+            const v = bandValue[currentBand];
+            const mode = tunerMode();
+            const freq = t.fmt(v);
+            const defName = t.label + ' ' + t.disp(v);
+            const name = prompt('Name this station:', defName);
+            if (!name) return;
+            try {
+                const res = await fetch(sdr.base + '/add-station', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: name.trim(), freq, mode, sql: tunerSql() }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (data.ok && data.stations) {
+                    renderStations(data.stations);
+                    setAddMsg('Added "' + name.trim() + '" — it\'s in the preset tiles now.');
+                } else {
+                    setAddMsg('Couldn\'t add it: ' + (data.error || 'unknown error'));
+                }
+            } catch (e) {
+                setAddMsg('Couldn\'t reach the Air — is the tune service running?');
+            }
+        }
+
+        // Now-playing bar: what the Air's SDR is actually tuned to,
+        // from /status, matched against the preset list by frequency.
+        function freqToHz(freq) {
+            const m = String(freq).trim().match(/^([\d.]+)\s*([kMG]?)$/i);
+            if (!m) return null;
+            const mult = { '': 1, K: 1e3, M: 1e6, G: 1e9 }[m[2].toUpperCase()] || 1;
+            return parseFloat(m[1]) * mult;
+        }
+        function updateNowPlaying(freq, mode, name) {
+            const freqEl = document.getElementById('np-freq');
+            const modeEl = document.getElementById('np-mode');
+            const nameEl = document.getElementById('np-name');
+            if (!freqEl) return;
+            if (!freq) {
+                freqEl.textContent = '—';
+                if (modeEl) modeEl.textContent = '';
+                if (nameEl) nameEl.textContent = 'SDR stopped';
+                return;
+            }
+            freqEl.textContent = humanFreq(freq);
+            if (modeEl) modeEl.textContent = mode || '';
+            if (nameEl) nameEl.textContent = name || '';
+        }
+        async function refreshNowPlaying() {
+            if (!sdr) return;
+            // Line-in is playing: the bar shows the radio, not the SDR tune.
+            if (currentId && currentId.startsWith('linein-')) {
+                const freqEl = document.getElementById('np-freq');
+                const modeEl = document.getElementById('np-mode');
+                const nameEl = document.getElementById('np-name');
+                if (freqEl) freqEl.textContent = '—';
+                if (modeEl) modeEl.textContent = '';
+                if (nameEl) nameEl.textContent = 'Radio — Line In';
+                return;
+            }
+            try {
+                const res = await fetch(sdr.base + '/status');
+                const data = await res.json();
+                if (data.ok && data.running && data.freq) {
+                    const hz = freqToHz(data.freq);
+                    const match = hz !== null ? loadedStations.find(st => freqToHz(st.freq) === hz) : null;
+                    updateNowPlaying(data.freq, data.mode, match ? match.name : '');
+                    return;
+                }
+            } catch (e) {}
+            updateNowPlaying(null);
+        }
+        function wireNowPlaying() {
+            const stopBtn = document.getElementById('np-stop');
+            if (stopBtn) stopBtn.addEventListener('click', async () => {
+                try { await fetch(sdr.base + '/stop'); } catch (e) {}
+                // Only pause the player if what's playing is the SDR
+                // stream or the line-in — an internet tile uses the
+                // same <audio> element, and Stop shouldn't cut that off.
+                const isSdrPlaying = currentId && (currentId.startsWith('sdr-') || currentId.startsWith('tuner-') || currentId.startsWith('linein-'));
+                if (isSdrPlaying) {
+                    try { player.pause(); } catch (e) {}
+                    destroyHls();
+                    switching = false;
+                    currentId = null;
+                    currentLabel = null;
+                    clearCardState();
+                    setStatus('Stopped', 'paused');
+                }
+                updateNowPlaying(null);
+            });
+            const vol = document.getElementById('vol-slider');
+            if (vol) vol.addEventListener('input', () => {
+                player.volume = Math.min(1, Math.max(0, Number(vol.value) / 100));
+                const val = document.getElementById('vol-val');
+                if (val) val.textContent = vol.value + '%';
+            });
+        }
+
+        // Line-in radio: a physical radio/scanner plugged into the
+        // Air's audio input, streamed as /linein.mp3. The tile just
+        // plays that mount through the shared <audio> element — no
+        // retune, the radio is tuned by hand. The desc shows whether
+        // the mount is actually live, from /linein/status.
+        function wireLinein() {
+            const card = document.getElementById('card-linein-radio');
+            if (!card || !sdr) return;
+            card.dataset.url = sdr.linein;
+            card.addEventListener('click', () => playCard(card));
+            refreshLineinHint();
+        }
+        async function refreshLineinHint() {
+            if (!sdr) return;
+            const desc = document.getElementById('linein-desc');
+            if (!desc) return;
+            try {
+                const res = await fetch(sdr.base + '/linein/status');
+                const data = await res.json();
+                desc.textContent = (data.ok && data.running)
+                    ? 'Tuned by hand on the radio'
+                    : 'Not live — check the Air audio input';
+            } catch (e) {
+                desc.textContent = 'Tuned by hand on the radio';
+            }
+        }
+
+        // Add-a-station form
+        function setAddMsg(msg) {
+            const el = document.getElementById('add-msg');
+            if (el) el.textContent = msg || '';
+        }
+        function wireAddForm() {
+            const form = document.getElementById('add-form');
+            if (!form || !sdr) return;
+            form.addEventListener('submit', async (ev) => {
+                ev.preventDefault();
+                const name = document.getElementById('add-name').value.trim();
+                const freq = document.getElementById('add-freq').value.trim();
+                const mode = document.getElementById('add-mode').value;
+                const sql = document.getElementById('add-sql').value.trim() || '0';
+                if (!name || !freq) { setAddMsg('Give it a name and a frequency.'); return; }
+                try {
+                    const res = await fetch(sdr.base + '/add-station', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ name, freq, mode, sql }),
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (data.ok && data.stations) {
+                        renderStations(data.stations);
+                        setAddMsg('Added "' + name + '" — it\'s in the preset tiles now.');
+                        form.reset();
+                        document.getElementById('add-sql').value = '0';
+                        document.getElementById('add-mode').value = 'wbfm';
+                    } else {
+                        setAddMsg('Couldn\'t add it: ' + (data.error || 'unknown error'));
+                    }
+                } catch (e) {
+                    setAddMsg('Couldn\'t reach the Air — is the tune service running?');
+                }
+            });
+        }
+
+        if (sdr) {
+            buildTuner();
+            wireAddForm();
+            wireNowPlaying();
+            wireLinein();
+            loadStations();
+        }
 
         // Installable Chrome app: register the service worker (also what
         // makes Chrome offer "Install app" for this site).
@@ -629,7 +1589,6 @@ export const prerender = true;
         // Single tap = play/pause, double tap = next station, triple tap = previous.
         // Without these handlers the OS only knows play/pause; next/previous
         // were ignored because the page never said what "next" means.
-        const stationCards = Array.from(document.querySelectorAll('.card'));
         function descFor(id) {
             const card = cardFor(id);
             return card ? (card.querySelector('.desc') || {}).textContent || '' : '';
@@ -645,23 +1604,32 @@ export const prerender = true;
             } catch (e) {}
         }
         function stationIndex(id) {
-            return stationCards.findIndex(c => c.id.replace('card-', '') === id);
+            return allCards().findIndex(c => c.id.replace('card-', '') === id);
         }
         function stepStation(dir) {
-            if (!stationCards.length) return;
+            const cards = allCards();
+            if (!cards.length) return;
             let i = currentId ? stationIndex(currentId) : stationIndex(lastId);
             if (i < 0) i = 0;
-            const next = (i + dir + stationCards.length) % stationCards.length;
-            stationCards[next].click();
+            const next = (i + dir + cards.length) % cards.length;
+            cards[next].click();
         }
         if ('mediaSession' in navigator) {
             try {
                 navigator.mediaSession.setActionHandler('play', () => {
+                    // The phone line-in releases the mic when paused —
+                    // a plain player.play() would resume a dead stream,
+                    // so restart it through the tile instead.
+                    if (currentId === 'phone-linein' && !phoneLineinStream) {
+                        const card = cardFor('phone-linein');
+                        if (card) card.click();
+                        return;
+                    }
                     if (currentId) {
                         if (player.paused) player.play().catch(() => {});
                         return;
                     }
-                    const card = (lastId && cardFor(lastId)) || stationCards[0];
+                    const card = (lastId && cardFor(lastId)) || allCards()[0];
                     if (card) card.click();
                 });
                 navigator.mediaSession.setActionHandler('pause', () => { player.pause(); });
