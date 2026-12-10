@@ -172,6 +172,14 @@ export const prerender = true;
             background: var(--accent);
         }
 
+        /* Line In first and full-width on its side: in landscape it
+           spans the whole grid, so the 10 internet tiles fill two
+           neat rows of 5 below it. Portrait keeps it a normal first
+           tile in the 3-column grid. */
+        @media (orientation: landscape) {
+            .card.phone-linein { grid-column: 1 / -1; }
+        }
+
         /* Line-in radio: a full-width source bar, not a preset tile.
            Same card styling, laid out as one horizontal row: play
            button left, label/title/desc in the middle, the viz bars
@@ -527,6 +535,13 @@ export const prerender = true;
         <div id="stations">
             {[
                 {
+                    id: 'phone-linein',
+                    name: 'PHONE',
+                    title: 'Line In',
+                    desc: 'A radio plugged into this device',
+                    phoneLinein: true
+                },
+                {
                     id: 'wqxr',
                     name: 'WQXR',
                     title: 'NY Public Radio',
@@ -598,13 +613,6 @@ export const prerender = true;
                     desc: 'Clay & Buck, Hannity',
                     url: 'https://stream.revma.ihrhls.com/zc5874/hls.m3u8',
                     hls: true
-                },
-                {
-                    id: 'phone-linein',
-                    name: 'PHONE',
-                    title: 'Line In',
-                    desc: 'A radio plugged into this device',
-                    phoneLinein: true
                 }
             ].map((st) => (
                 <div class={st.phoneLinein ? 'card phone-linein' : 'card'} id={`card-${st.id}`} data-url={st.url} data-hls={st.hls ? '1' : ''}>
