@@ -159,19 +159,6 @@ export const prerender = true;
         }
         .card.loading { border-color: var(--accent); border-style: dashed; }
 
-        /* Phone Line In tile: a thin accent strip across the top so
-           the local source reads as distinct from the internet tiles. */
-        .card.phone-linein::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            height: 4px;
-            border-radius: 20px 20px 0 0;
-            background: var(--accent);
-        }
-
         /* Line In first and full-width on its side: in landscape it
            spans the whole grid, so the 10 internet tiles fill two
            neat rows of 5 below it. Portrait keeps it a normal first
