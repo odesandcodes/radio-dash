@@ -175,9 +175,21 @@ export const prerender = true;
         /* Line In first and full-width on its side: in landscape it
            spans the whole grid, so the 10 internet tiles fill two
            neat rows of 5 below it. Portrait keeps it a normal first
-           tile in the 3-column grid. */
+           tile in the 3-column grid. In landscape it's a slim bar —
+           about half a tile tall, one row, no description — just
+           label + title + play button. */
         @media (orientation: landscape) {
-            .card.phone-linein { grid-column: 1 / -1; }
+            .card.phone-linein {
+                grid-column: 1 / -1;
+                flex-direction: row;
+                align-items: center;
+                justify-content: center;
+                gap: 10px;
+                min-height: 48px;
+                padding: 4px 12px;
+            }
+            .card.phone-linein .info { width: auto; flex: 0 1 auto; }
+            .card.phone-linein.playing { transform: none; }
         }
 
         /* Line-in radio: a full-width source bar, not a preset tile.
@@ -538,7 +550,6 @@ export const prerender = true;
                     id: 'phone-linein',
                     name: 'PHONE',
                     title: 'Line In',
-                    desc: 'A radio plugged into this device',
                     phoneLinein: true
                 },
                 {
@@ -627,7 +638,7 @@ export const prerender = true;
                     <div class="info">
                         <div class="label">{st.name}</div>
                         <div class="title">{st.title}</div>
-                        <div class="desc" id={st.phoneLinein ? 'phone-linein-desc' : undefined}>{st.desc}</div>
+                        {st.phoneLinein ? null : <div class="desc">{st.desc}</div>}
                         <div class="viz">
                             <div class="bar"></div>
                             <div class="bar"></div>
@@ -1006,7 +1017,6 @@ export const prerender = true;
         // noise suppression / auto gain) so Android doesn't mangle the
         // radio audio.
         let phoneLineinStream = null;
-        const PHONE_LINEIN_DESC = 'A radio plugged into this device';
 
         function phoneLineinStopMic() {
             // Stop the mic tracks and detach from the player. Does not
@@ -1020,11 +1030,9 @@ export const prerender = true;
 
         async function phoneLineinStart() {
             const card = document.getElementById('card-phone-linein');
-            const desc = document.getElementById('phone-linein-desc');
             if (!card || phoneLineinStream) return;
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
                 setStatus("This browser can't capture the mic — try Chrome on the phone", 'error');
-                if (desc) desc.textContent = 'Mic capture not available in this browser';
                 return;
             }
             const mySeq = ++playSeq;
@@ -1046,9 +1054,6 @@ export const prerender = true;
                 setStatus(denied
                     ? 'Mic blocked — allow mic access and tap the tile again'
                     : "Couldn't open the mic — tap the tile again to retry", 'error');
-                if (desc) desc.textContent = denied
-                    ? 'Mic blocked — allow mic access and tap again'
-                    : "Couldn't open the mic — tap again to retry";
                 return;
             }
             if (mySeq !== playSeq) {
@@ -1064,7 +1069,6 @@ export const prerender = true;
             try { player.pause(); } catch (e) {}
             try { player.removeAttribute('src'); } catch (e) {}
             try { player.srcObject = stream; } catch (e) {}
-            if (desc) desc.textContent = 'Live from this device';
             // If the OS takes the mic back (a call comes in, another
             // app grabs it), the track ends — stop cleanly instead of
             // sitting on a dead stream.
@@ -1114,8 +1118,6 @@ export const prerender = true;
                     switching = false;
                     try { player.pause(); } catch (e) {}
                     clearCardState();
-                    const desc = document.getElementById('phone-linein-desc');
-                    if (desc) desc.textContent = PHONE_LINEIN_DESC;
                     setStatus('Paused', 'paused');
                     return;
                 }
