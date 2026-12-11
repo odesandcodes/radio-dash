@@ -998,12 +998,27 @@ export const prerender = true;
         // jack), played back through the phone's own audio output —
         // no server, no Air, no streaming. The tile captures the mic
         // with getUserMedia and feeds it into the shared <audio>
-        // element via srcObject, so the Buds play/pause, the status
-        // line and next/previous stepping all work exactly like the
-        // internet tiles. Processing is disabled (echo cancellation /
-        // noise suppression / auto gain) so Android doesn't mangle the
+        // element, so the Buds play/pause, the status line and
+        // next/previous stepping all work exactly like the internet
+        // tiles. Processing is disabled (echo cancellation / noise
+        // suppression / auto gain) so Android doesn't mangle the
         // radio audio.
+        //
+        // The mic does NOT go straight into the <audio> element.
+        // A raw MediaStream has almost no buffer, so the first
+        // 15-20 seconds after a cold start stutter while Android
+        // re-opens the mic and re-routes audio to the Buds. Instead
+        // the mic runs through a standard Web Audio AudioContext
+        // with latencyHint 'playback' — a bigger, stable buffer,
+        // no processing, gain 1.0 — and the context's output stream
+        // feeds the <audio> element. Latency goes up a little,
+        // which doesn't matter for a radio. This is the canonical
+        // way to play a live mic stream smoothly, not a retry /
+        // timer workaround.
         let phoneLineinStream = null;
+        let phoneLineinCtx = null;
+        let phoneLineinSource = null;
+        let phoneLineinDest = null;
 
         function phoneLineinStopMic() {
             // Stop the mic tracks and detach from the player. Does not
@@ -1013,6 +1028,16 @@ export const prerender = true;
                 phoneLineinStream = null;
             }
             try { player.srcObject = null; } catch (e) {}
+            if (phoneLineinSource) {
+                try { phoneLineinSource.disconnect(); } catch (e) {}
+                phoneLineinSource = null;
+            }
+            phoneLineinDest = null;
+            if (phoneLineinCtx) {
+                const ctx = phoneLineinCtx;
+                phoneLineinCtx = null;
+                try { const p = ctx.close(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+            }
         }
 
         async function phoneLineinStart() {
@@ -1030,7 +1055,10 @@ export const prerender = true;
             let stream;
             try {
                 stream = await navigator.mediaDevices.getUserMedia({
-                    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+                    audio: {
+                        echoCancellation: false, noiseSuppression: false, autoGainControl: false,
+                        channelCount: { ideal: 1 }, sampleRate: { ideal: 48000 },
+                    },
                 });
             } catch (e) {
                 if (mySeq !== playSeq) return; // another tap won while the prompt was up
@@ -1055,7 +1083,39 @@ export const prerender = true;
             destroyHls();
             try { player.pause(); } catch (e) {}
             try { player.removeAttribute('src'); } catch (e) {}
-            try { player.srcObject = stream; } catch (e) {}
+            // Buffer the mic through Web Audio (see header comment).
+            // If that fails for any reason, fall back to the old
+            // direct srcObject path — never leave the tile dead.
+            let buffered = false;
+            try {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (AC) {
+                    const ctx = new AC({ latencyHint: 'playback' });
+                    const source = ctx.createMediaStreamSource(stream);
+                    const dest = ctx.createMediaStreamDestination();
+                    source.connect(dest);
+                    phoneLineinCtx = ctx;
+                    phoneLineinSource = source;
+                    phoneLineinDest = dest;
+                    try { await ctx.resume(); } catch (e) {}
+                    try { player.srcObject = dest.stream; buffered = true; } catch (e) {}
+                }
+            } catch (e) {}
+            if (!buffered) {
+                // Tear down the half-built AudioContext only — do NOT
+                // stop the mic stream itself, it's still the fallback.
+                if (phoneLineinSource) {
+                    try { phoneLineinSource.disconnect(); } catch (e) {}
+                    phoneLineinSource = null;
+                }
+                phoneLineinDest = null;
+                if (phoneLineinCtx) {
+                    const ctx = phoneLineinCtx;
+                    phoneLineinCtx = null;
+                    try { const p = ctx.close(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+                }
+                try { player.srcObject = stream; } catch (e) {}
+            }
             // If the OS takes the mic back (a call comes in, another
             // app grabs it), the track ends — stop cleanly instead of
             // sitting on a dead stream.
