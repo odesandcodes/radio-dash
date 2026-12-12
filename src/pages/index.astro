@@ -1008,17 +1008,23 @@ export const prerender = true;
         // suppression / auto gain) so Android doesn't mangle the
         // radio audio.
         //
-        // The mic does NOT go straight into the <audio> element.
-        // A raw MediaStream has almost no buffer, so the first
-        // 15-20 seconds after a cold start stutter while Android
-        // re-opens the mic and re-routes audio to the Buds. Instead
-        // the mic runs through a standard Web Audio AudioContext
-        // with latencyHint 'playback' — a bigger, stable buffer,
-        // no processing, gain 1.0 — and the context's output stream
-        // feeds the <audio> element. Latency goes up a little,
-        // which doesn't matter for a radio. This is the canonical
-        // way to play a live mic stream smoothly, not a retry /
-        // timer workaround.
+        // The mic does NOT go into the <audio> element at all.
+        // Feeding a live MediaStream into a media element (directly,
+        // or through a Web Audio destination stream) stutters for
+        // the first 15-20 seconds on the phone — the media
+        // element's jitter buffer / clock recovery chops while it
+        // syncs the mic clock to the Bluetooth output clock.
+        // Source, level, processing, device and sample rate were
+        // all ruled out by test (diagnostic: echo/noise/gain off,
+        // 48kHz mono, wired headset, ctx 48kHz; two radios,
+        // headphone and line out, all stuttered the same).
+        // Instead the mic runs through a standard Web Audio
+        // AudioContext straight to ctx.destination — the canonical
+        // live-monitoring path, clock sync handled in the audio
+        // graph, no media element in the middle. Media Session
+        // metadata / playbackState are set manually so Buds taps
+        // still work. If AudioContext fails, fall back to the old
+        // srcObject path — never leave the tile dead.
         let phoneLineinStream = null;
         let phoneLineinCtx = null;
         let phoneLineinSource = null;
@@ -1131,25 +1137,25 @@ export const prerender = true;
             destroyHls();
             try { player.pause(); } catch (e) {}
             try { player.removeAttribute('src'); } catch (e) {}
-            // Buffer the mic through Web Audio (see header comment).
-            // If that fails for any reason, fall back to the old
-            // direct srcObject path — never leave the tile dead.
-            let buffered = false;
+            // Play the mic through Web Audio straight to the output
+            // (see header comment). If that fails for any reason,
+            // fall back to the old srcObject path — never leave
+            // the tile dead.
+            let directAudio = false;
             try {
                 const AC = window.AudioContext || window.webkitAudioContext;
                 if (AC) {
                     const ctx = new AC({ latencyHint: 'playback' });
                     const source = ctx.createMediaStreamSource(stream);
-                    const dest = ctx.createMediaStreamDestination();
-                    source.connect(dest);
+                    source.connect(ctx.destination);
                     phoneLineinCtx = ctx;
                     phoneLineinSource = source;
-                    phoneLineinDest = dest;
-                    try { await ctx.resume(); } catch (e) {}
-                    try { player.srcObject = dest.stream; buffered = true; } catch (e) {}
+                    phoneLineinDest = null;
+                    await ctx.resume();
+                    directAudio = ctx.state === 'running';
                 }
             } catch (e) {}
-            if (!buffered) {
+            if (!directAudio) {
                 // Tear down the half-built AudioContext only — do NOT
                 // stop the mic stream itself, it's still the fallback.
                 if (phoneLineinSource) {
@@ -1201,6 +1207,22 @@ export const prerender = true;
                 clearCardState();
                 setStatus('Line-in stopped — tap it again to restart', 'error');
             }));
+            if (directAudio) {
+                // No <audio> element in this path, so no 'playing'
+                // event — mark the tile / status / Media Session
+                // manually, exactly as the 'playing' handler does
+                // for the internet tiles.
+                switching = false;
+                clearCardState();
+                card.classList.add('playing');
+                setStatus('Playing: ' + titleFor('phone-linein') +
+                    (phoneLineinDiag ? ' — ' + phoneLineinDiag : ''), 'playing');
+                lastId = 'phone-linein';
+                try { localStorage.setItem('radidash-last', 'phone-linein'); } catch (e) {}
+                updateMediaMetadata();
+                try { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'; } catch (e) {}
+                return;
+            }
             try {
                 await player.play();
             } catch (e) {
@@ -1239,6 +1261,7 @@ export const prerender = true;
                     try { player.pause(); } catch (e) {}
                     clearCardState();
                     setStatus('Paused', 'paused');
+                    try { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'; } catch (e) {}
                     return;
                 }
                 phoneLineinStart();
@@ -1762,7 +1785,16 @@ export const prerender = true;
                     const card = (lastId && cardFor(lastId)) || allCards()[0];
                     if (card) card.click();
                 });
-                navigator.mediaSession.setActionHandler('pause', () => { player.pause(); });
+                navigator.mediaSession.setActionHandler('pause', () => {
+                    // Line-in plays through Web Audio, not the
+                    // <audio> element — pausing the element alone
+                    // would do nothing. Stop it through the tile.
+                    if (currentId === 'phone-linein' && phoneLineinStream) {
+                        const card = cardFor('phone-linein');
+                        if (card) { card.click(); return; }
+                    }
+                    player.pause();
+                });
                 navigator.mediaSession.setActionHandler('nexttrack', () => stepStation(1));
                 navigator.mediaSession.setActionHandler('previoustrack', () => stepStation(-1));
             } catch (e) {}
