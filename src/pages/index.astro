@@ -723,9 +723,6 @@ export const prerender = true;
         try { lastId = localStorage.getItem('radidash-last'); } catch (e) {}
         let playSeq = 0;
         let switching = false;
-        // Diagnostic string for the phone line-in (actual mic settings
-        // Chrome gave us), shown in the status line while it plays.
-        let phoneLineinDiag = '';
 
         // SDR section only exists on the local HTTP copy served from the
         // Air (the public HTTPS site can't reach the Air's HTTP endpoints
@@ -839,8 +836,7 @@ export const prerender = true;
             clearCardState();
             const card = cardFor(currentId);
             if (card) card.classList.add('playing');
-            setStatus('Playing: ' + titleFor(currentId) +
-                (currentId === 'phone-linein' && phoneLineinDiag ? ' — ' + phoneLineinDiag : ''), 'playing');
+            setStatus('Playing: ' + titleFor(currentId), 'playing');
             lastId = currentId;
             try { localStorage.setItem('radidash-last', currentId); } catch (e) {}
             updateMediaMetadata();
@@ -1043,7 +1039,6 @@ export const prerender = true;
                 phoneLineinSource = null;
             }
             phoneLineinDest = null;
-            phoneLineinDiag = '';
             if (phoneLineinCtx) {
                 const ctx = phoneLineinCtx;
                 phoneLineinCtx = null;
@@ -1170,31 +1165,6 @@ export const prerender = true;
                 }
                 try { player.srcObject = stream; } catch (e) {}
             }
-            // Diagnostic: what mic settings did Chrome actually give
-            // us? Constraints are ideal values and can be ignored, so
-            // read getSettings() instead of trusting the request.
-            // Shown in the status line while Line In plays.
-            try {
-                const t = stream.getAudioTracks()[0];
-                const s = t && t.getSettings ? t.getSettings() : {};
-                const tf = (v) => v === true ? 'T' : v === false ? 'F' : '?';
-                let label = t && t.label ? t.label : '';
-                if (!label && navigator.mediaDevices.enumerateDevices) {
-                    try {
-                        const devices = await navigator.mediaDevices.enumerateDevices();
-                        const match = devices.find(d => d.kind === 'audioinput' && s.deviceId && d.deviceId === s.deviceId);
-                        if (match && match.label) label = match.label;
-                    } catch (e) {}
-                }
-                phoneLineinDiag =
-                    'echo:' + tf(s.echoCancellation) +
-                    ' noise:' + tf(s.noiseSuppression) +
-                    ' gain:' + tf(s.autoGainControl) +
-                    (s.sampleRate ? ' ' + s.sampleRate + 'Hz' : '') +
-                    (s.channelCount ? ' ' + s.channelCount + 'ch' : '') +
-                    (phoneLineinCtx ? ' ctx:' + phoneLineinCtx.sampleRate + 'Hz' : ' noctx') +
-                    (label ? ' dev:' + label : '');
-            } catch (e) { phoneLineinDiag = 'diag failed'; }
             // If the OS takes the mic back (a call comes in, another
             // app grabs it), the track ends — stop cleanly instead of
             // sitting on a dead stream.
@@ -1215,8 +1185,7 @@ export const prerender = true;
                 switching = false;
                 clearCardState();
                 card.classList.add('playing');
-                setStatus('Playing: ' + titleFor('phone-linein') +
-                    (phoneLineinDiag ? ' — ' + phoneLineinDiag : ''), 'playing');
+                setStatus('Playing: ' + titleFor('phone-linein'), 'playing');
                 lastId = 'phone-linein';
                 try { localStorage.setItem('radidash-last', 'phone-linein'); } catch (e) {}
                 updateMediaMetadata();
