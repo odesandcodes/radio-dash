@@ -1052,14 +1052,48 @@ export const prerender = true;
             clearCardState();
             card.classList.add('loading');
             setStatus('Starting line-in…', 'loading');
+            // Pick the wired mic explicitly instead of letting Chrome
+            // start on the default mic and then switch to the TRRS
+            // jack — that switch is a likely cause of the choppy
+            // first seconds. Remember the device that actually
+            // worked last time; if we don't have one yet, look for a
+            // wired/headset input by label. This is the standard
+            // deviceId constraint, no timers or retries on a timer.
+            const baseAudio = {
+                echoCancellation: false, noiseSuppression: false, autoGainControl: false,
+                channelCount: { ideal: 1 }, sampleRate: { ideal: 48000 },
+            };
+            let wantDeviceId = null;
+            try { wantDeviceId = localStorage.getItem('radidash-linein-mic') || null; } catch (e) {}
+            if (!wantDeviceId && navigator.mediaDevices.enumerateDevices) {
+                try {
+                    const devices = await navigator.mediaDevices.enumerateDevices();
+                    const inputs = devices.filter(d => d.kind === 'audioinput' && d.deviceId && d.label);
+                    const wired = inputs.find(d =>
+                        /wired|headset|headphone|external|jack/i.test(d.label) &&
+                        !/bluetooth|buds|galaxy/i.test(d.label));
+                    if (wired) wantDeviceId = wired.deviceId;
+                } catch (e) {}
+                if (mySeq !== playSeq) { switching = false; return; }
+            }
+            const openMic = (deviceId) => {
+                const audio = { ...baseAudio };
+                if (deviceId) audio.deviceId = { exact: deviceId };
+                return navigator.mediaDevices.getUserMedia({ audio });
+            };
             let stream;
             try {
-                stream = await navigator.mediaDevices.getUserMedia({
-                    audio: {
-                        echoCancellation: false, noiseSuppression: false, autoGainControl: false,
-                        channelCount: { ideal: 1 }, sampleRate: { ideal: 48000 },
-                    },
-                });
+                try {
+                    stream = await openMic(wantDeviceId);
+                } catch (e1) {
+                    const retryable = wantDeviceId && e1 &&
+                        (e1.name === 'OverconstrainedError' || e1.name === 'NotFoundError' || e1.name === 'NotReadableError');
+                    if (!retryable) throw e1;
+                    // Remembered device is gone (different splitter /
+                    // phone) — forget it and open the default mic.
+                    try { localStorage.removeItem('radidash-linein-mic'); } catch (e) {}
+                    stream = await openMic(null);
+                }
             } catch (e) {
                 if (mySeq !== playSeq) return; // another tap won while the prompt was up
                 switching = false;
@@ -1078,6 +1112,15 @@ export const prerender = true;
                 return;
             }
             phoneLineinStream = stream;
+            // Remember the mic device that actually worked, so the
+            // next start can ask for it directly (see above).
+            try {
+                const t = stream.getAudioTracks()[0];
+                const s = t && t.getSettings ? t.getSettings() : null;
+                if (s && s.deviceId && s.deviceId !== 'default') {
+                    localStorage.setItem('radidash-linein-mic', s.deviceId);
+                }
+            } catch (e) {}
             currentId = 'phone-linein';
             currentLabel = null;
             destroyHls();
